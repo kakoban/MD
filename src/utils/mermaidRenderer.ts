@@ -200,30 +200,31 @@ async function waitForFontsReady(): Promise<void> {
   }
 }
 
-function getLtrMeasureHost(): HTMLElement | undefined {
+function createEphemeralMeasureHost(): HTMLElement | undefined {
   if (typeof document === 'undefined' || !document.body) return undefined;
-  let host = document.getElementById('mermaid-ltr-measure-host');
-  if (!host) {
-    host = document.createElement('div');
-    host.id = 'mermaid-ltr-measure-host';
-    host.setAttribute('dir', 'ltr');
-    host.style.position = 'fixed';
-    host.style.left = '-100000px';
-    host.style.top = '0';
-    host.style.width = '1600px';
-    host.style.visibility = 'hidden';
-    host.style.pointerEvents = 'none';
-    host.style.direction = 'ltr';
-    host.style.fontFamily = FONT_STACK;
-    host.style.fontSize = '14px';
-    host.style.lineHeight = '1.5';
-    document.body.appendChild(host);
-  }
+  const host = document.createElement('div');
+  host.className = 'mermaid-measure-host';
+  host.setAttribute('dir', 'ltr');
+  host.setAttribute('aria-hidden', 'true');
+  host.style.position = 'fixed';
+  host.style.top = '0';
+  host.style.left = '0';
+  host.style.width = '1200px';
+  host.style.maxWidth = '100vw';
+  host.style.opacity = '0';
+  host.style.pointerEvents = 'none';
+  host.style.zIndex = '-1';
+  host.style.overflow = 'hidden';
+  host.style.direction = 'ltr';
+  host.style.fontFamily = FONT_STACK;
+  host.style.fontSize = '14px';
+  host.style.lineHeight = '1.55';
+  document.body.appendChild(host);
   return host;
 }
 
 function renderSingleMermaidQueued(source: string, theme: MermaidThemeInput): Promise<string> {
-  const cacheKey = `${theme}::${source}`;
+  const cacheKey = `v3::${theme}::${source}`;
   const cached = svgCache.get(cacheKey);
   if (cached) {
     return Promise.resolve(cached);
@@ -246,9 +247,9 @@ function renderSingleMermaidQueued(source: string, theme: MermaidThemeInput): Pr
           htmlLabels: true,
           curve: 'basis',
           padding: 20,
-          nodeSpacing: 48,
-          rankSpacing: 56,
-          wrappingWidth: 280,
+          nodeSpacing: 46,
+          rankSpacing: 54,
+          wrappingWidth: 340,
         },
         sequence: {
           useMaxWidth: true,
@@ -262,17 +263,19 @@ function renderSingleMermaidQueued(source: string, theme: MermaidThemeInput): Pr
     }
 
     const id = `mermaid-svg-${++renderSeq}-${Date.now()}`;
-    const measureHost = getLtrMeasureHost();
+    const measureHost = createEphemeralMeasureHost();
     try {
       const { svg } = await mermaid.render(id, source, measureHost);
-      cleanupOrphanedMermaidErrorNodes(id);
-      if (measureHost) measureHost.innerHTML = '';
+      if (!svg || !svg.includes('<svg')) {
+        throw new Error('خروجی SVG نمودار تولید نشد.');
+      }
       cacheSvg(cacheKey, svg);
       return svg;
-    } catch (err) {
+    } finally {
       cleanupOrphanedMermaidErrorNodes(id);
-      if (measureHost) measureHost.innerHTML = '';
-      throw err;
+      if (measureHost && measureHost.parentNode) {
+        measureHost.parentNode.removeChild(measureHost);
+      }
     }
   });
 
@@ -395,10 +398,29 @@ export async function renderMermaidDiagramsInContainer(
       if (isCancelled?.() || !container.contains(stage)) return;
 
       stage.innerHTML = `<div class="mermaid-svg-output" dir="ltr">${svg}</div>`;
-      stage.querySelectorAll<HTMLElement>('foreignObject p, foreignObject .nodeLabel, foreignObject .edgeLabel').forEach((node) => {
+      stage.querySelectorAll<HTMLElement>('foreignObject p, foreignObject .nodeLabel, foreignObject .edgeLabel, foreignObject .cluster-label span').forEach((node) => {
         const text = node.textContent || '';
-        node.setAttribute('dir', PERSIAN_ARABIC_RE.test(text) ? 'rtl' : 'ltr');
+        const dir = PERSIAN_ARABIC_RE.test(text) ? 'rtl' : 'ltr';
+        node.setAttribute('dir', dir);
+        node.style.unicodeBidi = 'isolate';
       });
+      const svgEl = stage.querySelector('svg');
+      if (svgEl) {
+        svgEl.querySelectorAll('foreignObject').forEach((fo) => {
+          const inner = fo.firstElementChild as HTMLElement | null;
+          if (!inner) return;
+          const curW = parseFloat(fo.getAttribute('width') || '0');
+          const curH = parseFloat(fo.getAttribute('height') || '0');
+          const neededW = Math.ceil(inner.scrollWidth);
+          const neededH = Math.ceil(inner.scrollHeight);
+          if (curW > 0 && neededW > curW && neededW - curW <= 32) {
+            fo.setAttribute('width', String(neededW + 2));
+          }
+          if (curH > 0 && neededH > curH && neededH - curH <= 32) {
+            fo.setAttribute('height', String(neededH + 2));
+          }
+        });
+      }
       stage.dataset.renderedTheme = theme;
       const downloadBtn = card.querySelector<HTMLButtonElement>('button.mermaid-download-svg-btn');
       if (downloadBtn) {

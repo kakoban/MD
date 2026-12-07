@@ -286,8 +286,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   // GUEST MODE HEADER (Restricted strictly to opening, reading, editing, and saving a local file)
   if (isGuestMode) {
     return (
-      <header className="no-print relative z-30 flex items-center justify-between gap-3 px-3 md:px-5 py-2.5 border-b border-[var(--border-color)] bg-[var(--bg-secondary)] text-[var(--text-primary)] select-none">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <header className="no-print relative z-30 w-full max-w-full overflow-x-clip flex items-center justify-between gap-2 md:gap-3 px-3 md:px-5 py-2.5 border-b border-[var(--border-color)] bg-[var(--bg-secondary)] text-[var(--text-primary)] select-none">
+        <div className="flex items-center gap-2 min-w-0 flex-1 max-w-[260px]">
           <div className="w-7 h-7 rounded-lg bg-amber-500 flex items-center justify-center text-neutral-950 shrink-0">
             <FileCode className="w-4 h-4" />
           </div>
@@ -297,10 +297,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               value={title}
               onChange={(e) => onTitleChange(e.target.value)}
               placeholder="نام فایل..."
-              className="font-bold text-sm bg-transparent border-b border-transparent hover:border-[var(--border-color)] focus:border-amber-500 focus:outline-none px-1.5 py-0.5 text-[var(--text-primary)] truncate max-w-[220px]"
+              className="font-bold text-sm bg-transparent border-b border-transparent hover:border-[var(--border-color)] focus:border-amber-500 focus:outline-none px-1.5 py-0.5 text-[var(--text-primary)] truncate w-full min-w-0"
             />
           ) : (
-            <span className="font-bold text-sm whitespace-nowrap">استودیو مارک‌دان</span>
+            <span className="font-bold text-sm whitespace-nowrap truncate">استودیو مارک‌دان</span>
           )}
         </div>
 

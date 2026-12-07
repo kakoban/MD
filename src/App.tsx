@@ -20,6 +20,7 @@ import {
   calculateStats,
   detectDirection,
   toggleTaskInMarkdown,
+  escapeHtml,
 } from './utils/markdownParser';
 import { buildShareUrl, copyTextToClipboard } from './utils/shareLink';
 import { Navbar } from './components/Navbar';
@@ -311,11 +312,20 @@ export default function App() {
   useEffect(() => {
     let isCancelled = false;
     if (previewSourceContent) {
-      parseMarkdownToHtml(previewSourceContent).then((html) => {
-        if (!isCancelled) {
-          setRenderedHtml(html);
-        }
-      });
+      parseMarkdownToHtml(previewSourceContent)
+        .then((html) => {
+          if (!isCancelled) {
+            setRenderedHtml(html);
+          }
+        })
+        .catch((err) => {
+          console.error('Markdown parse error:', err);
+          if (!isCancelled) {
+            setRenderedHtml(
+              `<pre class="p-4 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] whitespace-pre-wrap text-sm leading-relaxed">${escapeHtml(previewSourceContent)}</pre>`
+            );
+          }
+        });
     } else {
       setRenderedHtml('');
     }
@@ -1111,7 +1121,8 @@ export default function App() {
     .mermaid-diagram-header, .mermaid-source-panel { display: none; }
     .mermaid-diagram-stage { display: flex; justify-content: center; padding: 16px; border: 1px solid #e2e8f0; border-radius: 12px; overflow-x: auto; margin: 1.5em 0; }
     .mermaid-svg-output svg { max-width: 100%; height: auto; }
-    .mermaid-svg-output p { margin: 0 !important; padding: 0 !important; line-height: 1.5 !important; font-size: 14px !important; }
+    .mermaid-svg-output foreignObject > div { display: inline-block !important; white-space: normal !important; overflow-wrap: break-word !important; padding: 2px 4px !important; line-height: 1.55 !important; font-size: 14px !important; }
+    .mermaid-svg-output p { margin: 0 !important; padding: 0 !important; line-height: 1.55 !important; font-size: 14px !important; }
   </style>
 </head>
 <body>
@@ -1671,7 +1682,7 @@ export default function App() {
                   )}
 
                   {(viewMode === 'split' || viewMode === 'preview') && (
-                    <div className="flex-1 flex flex-col h-full overflow-hidden">
+                    <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
                       <Preview
                         scrollRef={previewScrollRef}
                         html={renderedHtml}

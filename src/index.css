@@ -7,6 +7,11 @@
     --font-serif: 'Lora', Georgia, serif;
   }
 
+  html,
+  body {
+    overflow-x: hidden;
+  }
+
   body {
     font-family: var(--font-sans);
     text-rendering: optimizeLegibility;

@@ -262,7 +262,7 @@ export const Preview: React.FC<PreviewProps> = ({
       : 'max-w-4xl mx-auto';
 
   return (
-    <div className="preview-pane relative flex-1 flex flex-col h-full overflow-hidden bg-[var(--bg-primary)]">
+    <div className="preview-pane relative flex-1 min-w-0 flex flex-col h-full overflow-hidden bg-[var(--bg-primary)]">
       {/* Reading Progress Indicator Bar */}
       <div className="w-full h-1 bg-[var(--border-color)] shrink-0">
         <div
