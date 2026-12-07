@@ -1268,9 +1268,11 @@ mark.md-highlight-orange {
 
 .mermaid-svg-output .nodeLabel,
 .mermaid-svg-output .edgeLabel,
-.mermaid-svg-output foreignObject div {
+.mermaid-svg-output .cluster-label,
+.mermaid-svg-output foreignObject div,
+.mermaid-svg-output foreignObject span,
+.mermaid-svg-output foreignObject p {
   font-family: var(--font-sans) !important;
-  direction: auto;
   unicode-bidi: plaintext;
 }
 

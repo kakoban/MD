@@ -33,6 +33,154 @@ export function slugify(text: string): string {
     .replace(/\s+/g, '-');
 }
 
+const STRONG_MERMAID_HEADER_RE =
+  /^[ \t]{0,3}(?:(?:flowchart|graph)\s+(?:TB|TD|BT|RL|LR)\b|(?:sequenceDiagram|classDiagram(?:-v2)?|stateDiagram(?:-v2)?|erDiagram|gitGraph|quadrantChart|requirementDiagram|C4Context|C4Container|C4Component|C4Dynamic|C4Deployment|sankey-beta|xychart-beta|block-beta|packet-beta|architecture-beta|zenuml|radar-beta|treemap-beta)\b)/i;
+
+const SOFT_MERMAID_HEADER_RE =
+  /^[ \t]{0,3}(?:(?:gantt|mindmap|timeline|journey|kanban)\s*$|pie(?:\s+showData)?(?:\s+title\s+.+)?\s*$)/i;
+
+const MERMAID_STATEMENT_RE =
+  /^(?:subgraph\b|end\s*$|direction\s+(?:TB|TD|BT|RL|LR)\b|style\s+\S|classDef\s+\S|class\s+\S|linkStyle\s+|click\s+\S|accTitle:|accDescr|%%|participant\s+|actor\s+|note\s+|loop\s+|alt\s+|else\b|opt\s+|par\s+|and\b|critical\s+|option\s+|break\s+|rect\s+|activate\s+|deactivate\s+|autonumber\s*$|title\s+|section\s+|dateFormat\s+|axisFormat\s+|excludes\s+|includes\s+|todayMarker\s+|state\s+|namespace\s+|commit\b|branch\s+|checkout\s+|merge\s+|cherry-pick\b|x-axis\s+|y-axis\s+|bar\s+|line\s+|"[^"]+"\s*:\s*\d)/i;
+
+const MERMAID_ARROW_RE =
+  /(?:-->|==>|-\.->|-\.-|--\s*"[^"]*"\s*-->|--\s*[^-\s][^>]*-->|<-->|--o|--x|->>|-->>|<<--|\.\.>|<\|\-\-|\*--|o--|\|\|--|\}o--|\|o--|\s---\s)/;
+
+const MERMAID_NODE_RE =
+  /^[A-Za-z_][A-Za-z0-9_-]*\s*(?:\[\[|\(\[|\(\(|\{\{|\[\(|\[\{|\[|\(|\{)[\s\S]*?(?:\]|\)|\})\s*$/;
+
+const MARKDOWN_BLOCK_BOUNDARY_RE =
+  /^[ \t]{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+(?!-)|(?:\d+\.)\s+|\|.*\|$|(`{3,}|~{3,})|(?:---+|\*\*\*+|___+)\s*$)/;
+
+function isMermaidDiagramSource(code: string): boolean {
+  const lines = code
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0 && !l.startsWith('%%'));
+
+  if (lines.length < 2) return false;
+  const first = lines[0];
+  if (STRONG_MERMAID_HEADER_RE.test(first)) return true;
+  if (SOFT_MERMAID_HEADER_RE.test(first)) {
+    const rest = lines.slice(1);
+    return rest.some(
+      (line) => MERMAID_STATEMENT_RE.test(line) || MERMAID_ARROW_RE.test(line) || MERMAID_NODE_RE.test(line)
+    );
+  }
+  return false;
+}
+
+// Wrap raw/unfenced Mermaid blocks (e.g., pasted directly without ```mermaid) into fenced ```mermaid blocks
+function wrapUnfencedMermaidBlocks(md: string): string {
+  const lines = md.replace(/\r\n/g, '\n').split('\n');
+  const output: string[] = [];
+  let inFence = false;
+  let fenceChar = '';
+  let fenceLen = 0;
+
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    const fenceMatch = line.match(/^[ \t]{0,3}(`{3,}|~{3,})/);
+
+    if (!inFence && fenceMatch) {
+      inFence = true;
+      fenceChar = fenceMatch[1][0];
+      fenceLen = fenceMatch[1].length;
+      output.push(line);
+      i++;
+      continue;
+    }
+
+    if (inFence) {
+      output.push(line);
+      if (
+        fenceMatch &&
+        fenceMatch[1][0] === fenceChar &&
+        fenceMatch[1].length >= fenceLen &&
+        line.trim().slice(fenceMatch[1].length).trim() === ''
+      ) {
+        inFence = false;
+      }
+      i++;
+      continue;
+    }
+
+    // Check if an unfenced Mermaid diagram starts on this line
+    const isInitDirective = /^[ \t]{0,3}%%\{init:[\s\S]*\}%%\s*$/.test(line);
+    let headerIdx = i;
+    if (isInitDirective && i + 1 < lines.length) {
+      headerIdx = i + 1;
+    }
+
+    const headerLine = lines[headerIdx];
+    const isStrongHeader = STRONG_MERMAID_HEADER_RE.test(headerLine);
+    const isSoftHeader = !isStrongHeader && SOFT_MERMAID_HEADER_RE.test(headerLine);
+
+    if (isStrongHeader || isSoftHeader) {
+      let j = headerIdx + 1;
+      let lastNonEmptyIdx = headerIdx;
+      let bodyLineCount = 0;
+      let subgraphDepth = 0;
+
+      while (j < lines.length) {
+        const curr = lines[j];
+        const trimmed = curr.trim();
+
+        if (!trimmed) {
+          j++;
+          continue;
+        }
+
+        // Stop if a new fenced code block or clear Markdown heading/list/table/hr starts at top level
+        if (/^[ \t]{0,3}(`{3,}|~{3,})/.test(curr)) {
+          break;
+        }
+
+        const isIndented = /^[ \t]+\S/.test(curr);
+        if (!isIndented && MARKDOWN_BLOCK_BOUNDARY_RE.test(curr)) {
+          break;
+        }
+
+        const looksLikeMermaidLine =
+          isIndented ||
+          MERMAID_STATEMENT_RE.test(trimmed) ||
+          MERMAID_ARROW_RE.test(trimmed) ||
+          MERMAID_NODE_RE.test(trimmed) ||
+          subgraphDepth > 0;
+
+        if (!looksLikeMermaidLine) {
+          break;
+        }
+
+        if (/^subgraph\b/i.test(trimmed)) {
+          subgraphDepth++;
+        } else if (/^end\s*$/i.test(trimmed) && subgraphDepth > 0) {
+          subgraphDepth--;
+        }
+
+        bodyLineCount++;
+        lastNonEmptyIdx = j;
+        j++;
+      }
+
+      if (bodyLineCount >= 1) {
+        const blockLines = lines.slice(i, lastNonEmptyIdx + 1);
+        output.push('```mermaid');
+        output.push(...blockLines);
+        output.push('```');
+        i = lastNonEmptyIdx + 1;
+        continue;
+      }
+    }
+
+    output.push(line);
+    i++;
+  }
+
+  return output.join('\n');
+}
+
 // Pre-process markdown for custom features before passing to marked
 function preprocessMarkdown(md: string): { processed: string; mathBlocks: string[]; mathInlines: string[] } {
   const mathBlocks: string[] = [];
@@ -40,8 +188,11 @@ function preprocessMarkdown(md: string): { processed: string; mathBlocks: string
   const fencedBlocks: string[] = [];
   const inlineCodes: string[] = [];
 
+  // Normalize unfenced Mermaid diagrams into standard ```mermaid blocks first
+  let processed = wrapUnfencedMermaidBlocks(md);
+
   // 0. Protect fenced code blocks (```...``` or ~~~...~~~) so Mermaid arrows (==>, == text ==>) and $ inside code are untouched
-  let processed = md.replace(
+  processed = processed.replace(
     /(^|\r?\n)([ \t]*(`{3,}|~{3,})[^\r\n]*\r?\n[\s\S]*?\r?\n[ \t]*\3[ \t]*(?=\r?\n|$))/g,
     (_, prefix, block) => {
       const idx = fencedBlocks.length;
@@ -214,7 +365,7 @@ function createCustomRenderer() {
   renderer.code = function ({ text, lang }) {
     const normalizedLang = (lang || '').trim().split(/\s+/)[0].toLowerCase();
 
-    if (normalizedLang === 'mermaid') {
+    if (normalizedLang === 'mermaid' || (!normalizedLang && isMermaidDiagramSource(text))) {
       const trimmedSource = text.trim();
       return `
         <div class="mermaid-diagram-card my-6 rounded-2xl overflow-hidden border border-[var(--border-color)] bg-[var(--bg-secondary)] shadow-sm">

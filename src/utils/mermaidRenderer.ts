@@ -351,6 +351,11 @@ export async function renderMermaidDiagramsInContainer(
       if (isCancelled?.() || !container.contains(stage)) return;
 
       stage.innerHTML = `<div class="mermaid-svg-output" dir="ltr">${svg}</div>`;
+      stage.querySelectorAll('foreignObject div, foreignObject span, foreignObject p').forEach((node) => {
+        if (!node.getAttribute('dir')) {
+          node.setAttribute('dir', 'auto');
+        }
+      });
       stage.dataset.renderedTheme = theme;
       const downloadBtn = card.querySelector<HTMLButtonElement>('button.mermaid-download-svg-btn');
       if (downloadBtn) {
