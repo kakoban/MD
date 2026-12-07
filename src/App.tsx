@@ -1111,6 +1111,7 @@ export default function App() {
     .mermaid-diagram-header, .mermaid-source-panel { display: none; }
     .mermaid-diagram-stage { display: flex; justify-content: center; padding: 16px; border: 1px solid #e2e8f0; border-radius: 12px; overflow-x: auto; margin: 1.5em 0; }
     .mermaid-svg-output svg { max-width: 100%; height: auto; }
+    .mermaid-svg-output p { margin: 0 !important; padding: 0 !important; line-height: 1.5 !important; font-size: 14px !important; }
   </style>
 </head>
 <body>

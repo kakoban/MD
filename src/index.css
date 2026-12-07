@@ -1245,6 +1245,8 @@ mark.md-highlight-orange {
 .mermaid-diagram-card {
   break-inside: avoid;
   page-break-inside: avoid;
+  line-height: 1.5;
+  font-size: 14px;
 }
 
 .mermaid-diagram-stage {
@@ -1256,6 +1258,9 @@ mark.md-highlight-orange {
   display: flex;
   justify-content: center;
   align-items: center;
+  line-height: 1.5 !important;
+  font-size: 14px !important;
+  word-break: normal !important;
 }
 
 .mermaid-svg-output svg {
@@ -1266,14 +1271,42 @@ mark.md-highlight-orange {
   font-family: var(--font-sans) !important;
 }
 
+.mermaid-svg-output foreignObject {
+  overflow: visible;
+}
+
 .mermaid-svg-output .nodeLabel,
 .mermaid-svg-output .edgeLabel,
 .mermaid-svg-output .cluster-label,
 .mermaid-svg-output foreignObject div,
 .mermaid-svg-output foreignObject span,
-.mermaid-svg-output foreignObject p {
+.mermaid-svg-output foreignObject p,
+.markdown-body .mermaid-svg-output p,
+.presentation-slide-body .mermaid-svg-output p {
   font-family: var(--font-sans) !important;
-  unicode-bidi: plaintext;
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 1.5 !important;
+  font-size: 14px !important;
+  color: inherit !important;
+  word-break: normal !important;
+}
+
+.markdown-body .mermaid-svg-output p > strong:first-child,
+.theme-academic .markdown-body .mermaid-svg-output p > strong:first-child,
+.theme-editorial .markdown-body .mermaid-svg-output p > strong:first-child {
+  color: inherit !important;
+  background: transparent !important;
+  padding: 0 !important;
+  border: none !important;
+}
+
+.mermaid-svg-output .edgeLabel p,
+.markdown-body .mermaid-svg-output .edgeLabel p,
+.presentation-slide-body .mermaid-svg-output .edgeLabel p {
+  font-size: 12.5px !important;
+  line-height: 1.4 !important;
+  padding: 2px 6px !important;
 }
 
 .mermaid-error-box {

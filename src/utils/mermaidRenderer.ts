@@ -186,6 +186,42 @@ function cleanupOrphanedMermaidErrorNodes(id: string) {
   }
 }
 
+const PERSIAN_ARABIC_RE = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
+async function waitForFontsReady(): Promise<void> {
+  if (typeof document === 'undefined' || !document.fonts?.ready) return;
+  try {
+    await Promise.race([
+      document.fonts.ready,
+      new Promise((resolve) => setTimeout(resolve, 1200)),
+    ]);
+  } catch {
+    // Proceed with fallback font metrics if FontFaceSet rejects
+  }
+}
+
+function getLtrMeasureHost(): HTMLElement | undefined {
+  if (typeof document === 'undefined' || !document.body) return undefined;
+  let host = document.getElementById('mermaid-ltr-measure-host');
+  if (!host) {
+    host = document.createElement('div');
+    host.id = 'mermaid-ltr-measure-host';
+    host.setAttribute('dir', 'ltr');
+    host.style.position = 'fixed';
+    host.style.left = '-100000px';
+    host.style.top = '0';
+    host.style.width = '1600px';
+    host.style.visibility = 'hidden';
+    host.style.pointerEvents = 'none';
+    host.style.direction = 'ltr';
+    host.style.fontFamily = FONT_STACK;
+    host.style.fontSize = '14px';
+    host.style.lineHeight = '1.5';
+    document.body.appendChild(host);
+  }
+  return host;
+}
+
 function renderSingleMermaidQueued(source: string, theme: MermaidThemeInput): Promise<string> {
   const cacheKey = `${theme}::${source}`;
   const cached = svgCache.get(cacheKey);
@@ -194,6 +230,7 @@ function renderSingleMermaidQueued(source: string, theme: MermaidThemeInput): Pr
   }
 
   const job = renderQueue.then(async () => {
+    await waitForFontsReady();
     const mermaid = await getMermaid();
     const palette = getMermaidPalette(theme);
 
@@ -208,6 +245,10 @@ function renderSingleMermaidQueued(source: string, theme: MermaidThemeInput): Pr
           useMaxWidth: true,
           htmlLabels: true,
           curve: 'basis',
+          padding: 20,
+          nodeSpacing: 48,
+          rankSpacing: 56,
+          wrappingWidth: 280,
         },
         sequence: {
           useMaxWidth: true,
@@ -221,13 +262,16 @@ function renderSingleMermaidQueued(source: string, theme: MermaidThemeInput): Pr
     }
 
     const id = `mermaid-svg-${++renderSeq}-${Date.now()}`;
+    const measureHost = getLtrMeasureHost();
     try {
-      const { svg } = await mermaid.render(id, source);
+      const { svg } = await mermaid.render(id, source, measureHost);
       cleanupOrphanedMermaidErrorNodes(id);
+      if (measureHost) measureHost.innerHTML = '';
       cacheSvg(cacheKey, svg);
       return svg;
     } catch (err) {
       cleanupOrphanedMermaidErrorNodes(id);
+      if (measureHost) measureHost.innerHTML = '';
       throw err;
     }
   });
@@ -351,10 +395,9 @@ export async function renderMermaidDiagramsInContainer(
       if (isCancelled?.() || !container.contains(stage)) return;
 
       stage.innerHTML = `<div class="mermaid-svg-output" dir="ltr">${svg}</div>`;
-      stage.querySelectorAll('foreignObject div, foreignObject span, foreignObject p').forEach((node) => {
-        if (!node.getAttribute('dir')) {
-          node.setAttribute('dir', 'auto');
-        }
+      stage.querySelectorAll<HTMLElement>('foreignObject p, foreignObject .nodeLabel, foreignObject .edgeLabel').forEach((node) => {
+        const text = node.textContent || '';
+        node.setAttribute('dir', PERSIAN_ARABIC_RE.test(text) ? 'rtl' : 'ltr');
       });
       stage.dataset.renderedTheme = theme;
       const downloadBtn = card.querySelector<HTMLButtonElement>('button.mermaid-download-svg-btn');
