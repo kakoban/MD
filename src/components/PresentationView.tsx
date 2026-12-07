@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { FontFamily, HighlightColor } from '../types';
 import { parseMarkdownToHtml } from '../utils/markdownParser';
+import { renderMermaidDiagramsInContainer } from '../utils/mermaidRenderer';
 import {
   ChevronLeft,
   ChevronRight,
@@ -161,6 +162,17 @@ export const PresentationView: React.FC<PresentationViewProps> = ({
       isCancelled = true;
     };
   }, [currentSlide, rawSlides, slideHtmlMap, totalSlides]);
+
+  // Render Mermaid diagrams inside the active slide card
+  useEffect(() => {
+    const el = slideCardRef.current;
+    if (!el || !slideHtmlMap[currentSlide]) return;
+    let cancelled = false;
+    void renderMermaidDiagramsInContainer(el, slideTheme, () => cancelled);
+    return () => {
+      cancelled = true;
+    };
+  }, [currentSlide, slideHtmlMap, slideTheme]);
 
   // Stopwatch / Timer effect
   useEffect(() => {

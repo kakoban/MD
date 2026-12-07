@@ -37,9 +37,28 @@ export function slugify(text: string): string {
 function preprocessMarkdown(md: string): { processed: string; mathBlocks: string[]; mathInlines: string[] } {
   const mathBlocks: string[] = [];
   const mathInlines: string[] = [];
+  const fencedBlocks: string[] = [];
+  const inlineCodes: string[] = [];
+
+  // 0. Protect fenced code blocks (```...``` or ~~~...~~~) so Mermaid arrows (==>, == text ==>) and $ inside code are untouched
+  let processed = md.replace(
+    /(^|\r?\n)([ \t]*(`{3,}|~{3,})[^\r\n]*\r?\n[\s\S]*?\r?\n[ \t]*\3[ \t]*(?=\r?\n|$))/g,
+    (_, prefix, block) => {
+      const idx = fencedBlocks.length;
+      fencedBlocks.push(block);
+      return `${prefix}%%FENCEDBLOCK_${idx}%%`;
+    }
+  );
+
+  // 0b. Protect inline code (`...`) from math/highlight regexes
+  processed = processed.replace(/(`+)([^`\n]+?)\1/g, (match) => {
+    const idx = inlineCodes.length;
+    inlineCodes.push(match);
+    return `%%INLINECODE_${idx}%%`;
+  });
 
   // 1. Extract and preserve Block Math $$...$$
-  let processed = md.replace(/\$\$([\s\S]+?)\$\$/g, (_, math) => {
+  processed = processed.replace(/\$\$([\s\S]+?)\$\$/g, (_, math) => {
     const idx = mathBlocks.length;
     try {
       const rendered = katex.renderToString(math.trim(), {
@@ -77,6 +96,10 @@ function preprocessMarkdown(md: string): { processed: string; mathBlocks: string
     const chosenColor = color || 'yellow';
     return `<mark class="md-highlight md-highlight-${chosenColor} cursor-pointer hover:ring-2 hover:ring-amber-500/50 transition-all" data-highlight-color="${chosenColor}" data-raw-text="${escapeHtml(text.trim())}">${text}</mark>`;
   });
+
+  // Restore inline code and fenced code blocks before passing to marked
+  processed = processed.replace(/%%INLINECODE_(\d+)%%/g, (_, id) => inlineCodes[Number(id)] || '');
+  processed = processed.replace(/%%FENCEDBLOCK_(\d+)%%/g, (_, id) => fencedBlocks[Number(id)] || '');
 
   return { processed, mathBlocks, mathInlines };
 }
@@ -187,9 +210,55 @@ function createCustomRenderer() {
     `;
   };
 
-  // Code blocks with syntax highlighting and copy button
+  // Code blocks with Mermaid diagram support, syntax highlighting and copy button
   renderer.code = function ({ text, lang }) {
-    const validLang = lang && Prism.languages[lang] ? lang : null;
+    const normalizedLang = (lang || '').trim().split(/\s+/)[0].toLowerCase();
+
+    if (normalizedLang === 'mermaid') {
+      const trimmedSource = text.trim();
+      return `
+        <div class="mermaid-diagram-card my-6 rounded-2xl overflow-hidden border border-[var(--border-color)] bg-[var(--bg-secondary)] shadow-sm">
+          <div class="mermaid-diagram-header no-print flex items-center justify-between px-4 py-2 bg-[var(--bg-tertiary)] border-b border-[var(--border-color)] text-xs text-[var(--text-muted)] select-none" dir="rtl">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-sky-500 inline-block"></span>
+              <span class="font-bold text-[var(--text-primary)]">نمودار Mermaid</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button
+                type="button"
+                class="mermaid-toggle-code-btn flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--bg-secondary)] hover:bg-[var(--bg-primary)] border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors text-[11px] cursor-pointer"
+                title="نمایش / مخفی‌سازی کد Mermaid"
+              >
+                <span>کد</span>
+              </button>
+              <button
+                type="button"
+                class="mermaid-copy-btn flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--bg-secondary)] hover:bg-[var(--bg-primary)] border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors text-[11px] cursor-pointer"
+                title="کپی کد Mermaid"
+              >
+                <span>کپی کد</span>
+              </button>
+              <button
+                type="button"
+                disabled
+                class="mermaid-download-svg-btn opacity-40 pointer-events-none flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--bg-secondary)] hover:bg-[var(--bg-primary)] border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors text-[11px] cursor-pointer"
+                title="دانلود نمودار با فرمت SVG"
+              >
+                <span>SVG</span>
+              </button>
+            </div>
+          </div>
+          <div class="mermaid-diagram-stage p-4 sm:p-6 overflow-x-auto flex items-center justify-center min-h-[100px]" data-mermaid-source="${encodeURIComponent(trimmedSource)}">
+            <div class="text-xs text-[var(--text-muted)] py-6">در حال رسم نمودار...</div>
+          </div>
+          <div class="mermaid-source-panel hidden border-t border-[var(--border-color)] bg-neutral-950/90">
+            <pre class="p-4 overflow-x-auto font-mono text-xs leading-relaxed text-neutral-200 m-0" dir="ltr"><code>${escapeHtml(trimmedSource)}</code></pre>
+          </div>
+        </div>
+      `;
+    }
+
+    const validLang = normalizedLang && Prism.languages[normalizedLang] ? normalizedLang : null;
     let highlighted: string;
 
     if (validLang) {
@@ -198,13 +267,13 @@ function createCustomRenderer() {
       } catch {
         highlighted = escapeHtml(text);
       }
-    } else if (lang === 'typescript' || lang === 'ts') {
+    } else if (normalizedLang === 'typescript' || normalizedLang === 'ts') {
       highlighted = Prism.highlight(text, Prism.languages.typescript || Prism.languages.javascript, 'typescript');
     } else {
       highlighted = escapeHtml(text);
     }
 
-    const displayLang = lang || 'code';
+    const displayLang = normalizedLang || 'code';
     const lineCount = text.split('\n').length;
 
     return `

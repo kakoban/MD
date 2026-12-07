@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { FontFamily, HighlightColor } from '../types';
+import { AppTheme, FontFamily, HighlightColor } from '../types';
+import { renderMermaidDiagramsInContainer } from '../utils/mermaidRenderer';
+import { copyTextToClipboard } from '../utils/shareLink';
 import {
   ZoomIn,
   ZoomOut,
@@ -18,6 +20,7 @@ interface PreviewProps {
   html: string;
   fontFamily: FontFamily;
   direction: 'rtl' | 'ltr';
+  theme?: AppTheme;
   onToggleTask?: (taskIndex: number) => void;
   onHighlightText?: (selectedText: string, color: HighlightColor) => void;
   onRemoveHighlight?: (highlightedText: string) => void;
@@ -46,6 +49,7 @@ export const Preview: React.FC<PreviewProps> = ({
   html,
   fontFamily,
   direction,
+  theme = 'academic',
   onToggleTask,
   onHighlightText,
   onRemoveHighlight,
@@ -156,12 +160,13 @@ export const Preview: React.FC<PreviewProps> = ({
 
     // 2. Code copy buttons
     const copyBtns = el.querySelectorAll<HTMLButtonElement>('button.code-copy-btn');
-    const handleCopyClick = (e: MouseEvent) => {
+    const handleCopyClick = async (e: MouseEvent) => {
       const btn = (e.currentTarget || e.target) as HTMLButtonElement;
       const encodedCode = btn.getAttribute('data-code');
       if (encodedCode) {
         const rawCode = decodeURIComponent(encodedCode);
-        navigator.clipboard.writeText(rawCode);
+        const ok = await copyTextToClipboard(rawCode);
+        if (!ok) return;
         const originalContent = btn.innerHTML;
         btn.innerHTML = `
           <svg class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -198,12 +203,17 @@ export const Preview: React.FC<PreviewProps> = ({
     };
     marks.forEach((m) => m.addEventListener('click', handleMarkClick));
 
+    // 4. Render Mermaid diagrams inside rendered HTML
+    let cancelled = false;
+    void renderMermaidDiagramsInContainer(el, theme, () => cancelled);
+
     return () => {
+      cancelled = true;
       checkboxes.forEach((cb) => cb.removeEventListener('change', handleCheckboxClick));
       copyBtns.forEach((btn) => btn.removeEventListener('click', handleCopyClick));
       marks.forEach((m) => m.removeEventListener('click', handleMarkClick));
     };
-  }, [html, onToggleTask, activeRef]);
+  }, [html, theme, onToggleTask, onHighlightText, onRemoveHighlight, activeRef]);
 
   // Close floating menu when clicking away
   useEffect(() => {

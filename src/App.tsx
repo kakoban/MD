@@ -1084,6 +1084,8 @@ export default function App() {
 
   const handleExportHtml = useCallback(() => {
     if (!activeDoc) return;
+    const livePreviewHtml =
+      previewScrollRef.current?.querySelector('.markdown-body')?.innerHTML || renderedHtml;
     const fullHtml = `<!DOCTYPE html>
 <html lang="fa" dir="${effectiveDirection}">
 <head>
@@ -1106,10 +1108,13 @@ export default function App() {
     table { width: 100%; border-collapse: collapse; margin: 1.5em 0; }
     th, td { border: 1px solid #cbd5e1; padding: 8px 12px; }
     th { background: #f1f5f9; }
+    .mermaid-diagram-header, .mermaid-source-panel { display: none; }
+    .mermaid-diagram-stage { display: flex; justify-content: center; padding: 16px; border: 1px solid #e2e8f0; border-radius: 12px; overflow-x: auto; margin: 1.5em 0; }
+    .mermaid-svg-output svg { max-width: 100%; height: auto; }
   </style>
 </head>
 <body>
-  ${renderedHtml}
+  ${livePreviewHtml}
 </body>
 </html>`;
 
@@ -1443,6 +1448,7 @@ export default function App() {
             html={renderedHtml}
             fontFamily={fontFamily}
             direction={effectiveDirection}
+            theme={theme}
           />
         </div>
       ) : isGuestMode ? (
@@ -1544,6 +1550,7 @@ export default function App() {
                 html={renderedHtml}
                 fontFamily={fontFamily}
                 direction={effectiveDirection}
+                theme={theme}
               />
             )}
           </main>
@@ -1669,6 +1676,7 @@ export default function App() {
                         html={renderedHtml}
                         fontFamily={fontFamily}
                         direction={effectiveDirection}
+                        theme={theme}
                         onToggleTask={handleToggleTask}
                         onHighlightText={handleHighlightFromPreview}
                         onRemoveHighlight={handleRemoveHighlightFromPreview}
